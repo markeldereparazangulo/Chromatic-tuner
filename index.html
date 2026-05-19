@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a0a0f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Afinador">
+<title>Afinador Cromático</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --border: #1e1e2e;
+    --accent: #00ffe1;
+    --accent2: #ff4d6d;
+    --accent3: #ffd60a;
+    --text: #e0e0f0;
+    --muted: #444466;
+    --green: #39ff14;
+    --red: #ff2244;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,225,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,225,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 400px;
+    padding: 20px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  /* Header */
+  .header {
+    text-align: center;
+    letter-spacing: 0.3em;
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .header span { color: var(--accent); }
+
+  /* Big note display */
+  .note-display {
+    position: relative;
+    width: 180px;
+    height: 180px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .note-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .note-ring.in-tune {
+    border-color: var(--green);
+    box-shadow: 0 0 24px var(--green), inset 0 0 24px rgba(57,255,20,0.05);
+  }
+  .note-ring.sharp {
+    border-color: var(--accent2);
+    box-shadow: 0 0 24px var(--accent2);
+  }
+  .note-ring.flat {
+    border-color: var(--accent3);
+    box-shadow: 0 0 24px var(--accent3);
+  }
+
+  .note-name {
+    font-family: 'Orbitron', monospace;
+    font-size: 72px;
+    font-weight: 900;
+    line-height: 1;
+    color: var(--text);
+    transition: color 0.15s;
+    letter-spacing: -2px;
+  }
+  .note-name.in-tune { color: var(--green); }
+  .note-name.sharp   { color: var(--accent2); }
+  .note-name.flat    { color: var(--accent3); }
+  .note-name.silent  { color: var(--muted); }
+
+  .note-octave {
+    font-family: 'Orbitron', monospace;
+    font-size: 20px;
+    font-weight: 400;
+    color: var(--muted);
+    margin-top: -4px;
+    letter-spacing: 2px;
+  }
+
+  /* Frequency */
+  .freq-display {
+    font-size: 13px;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+  }
+  .freq-display span { color: var(--accent); }
+
+  /* Cents meter */
+  .meter-wrap {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .meter-labels {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--muted);
+    padding: 0 2px;
+  }
+
+  .meter-bar {
+    position: relative;
+    width: 100%;
+    height: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  /* Center line */
+  .meter-bar::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 4px;
+    bottom: 4px;
+    width: 2px;
+    background: var(--muted);
+    transform: translateX(-50%);
+    border-radius: 1px;
+  }
+
+  .meter-needle {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    width: 6px;
+    border-radius: 3px;
+    background: var(--accent);
+    left: 50%;
+    transform: translateX(-50%);
+    transition: left 0.08s ease-out, background 0.15s;
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .meter-needle.in-tune { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .meter-needle.sharp   { background: var(--accent2); box-shadow: 0 0 10px var(--accent2); }
+  .meter-needle.flat    { background: var(--accent3); box-shadow: 0 0 10px var(--accent3); }
+
+  /* Cents value */
+  .cents-value {
+    font-size: 28px;
+    font-family: 'Orbitron', monospace;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: var(--text);
+    transition: color 0.15s;
+  }
+  .cents-value.in-tune { color: var(--green); }
+  .cents-value.sharp   { color: var(--accent2); }
+  .cents-value.flat    { color: var(--accent3); }
+
+  .cents-unit {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.2em;
+    margin-top: -4px;
+  }
+
+  /* Status indicator */
+  .status-text {
+    font-size: 11px;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--muted);
+    height: 14px;
+  }
+  .status-text.in-tune { color: var(--green); }
+  .status-text.sharp   { color: var(--accent2); }
+  .status-text.flat    { color: var(--accent3); }
+
+  /* Volume bar */
+  .vol-wrap {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+  }
+
+  .vol-bar {
+    flex: 1;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .vol-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent2) 100%);
+    border-radius: 2px;
+    transition: width 0.05s;
+  }
+
+  /* Button */
+  .btn {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.2s, box-shadow 0.2s, color 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn:hover, .btn:active {
+    background: rgba(0,255,225,0.08);
+    box-shadow: 0 0 20px rgba(0,255,225,0.2);
+  }
+  .btn.active {
+    background: rgba(0,255,225,0.1);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 20px rgba(0,255,225,0.3);
+  }
+  .btn.stop {
+    border-color: var(--accent2);
+    color: var(--accent2);
+  }
+  .btn.stop:hover {
+    background: rgba(255,77,109,0.08);
+    box-shadow: 0 0 20px rgba(255,77,109,0.2);
+  }
+
+  /* Divider */
+  .divider {
+    width: 100%;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Note reference row */
+  .ref-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+  .ref-row input[type=range] {
+    -webkit-appearance: none;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    flex: 1;
+    outline: none;
+  }
+  .ref-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    box-shadow: 0 0 6px var(--accent);
+  }
+  .ref-val { color: var(--accent); min-width: 48px; text-align: right; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header"><span>◈</span> AFINADOR CROMÁTICO <span>◈</span></div>
+
+  <div class="note-display">
+    <div class="note-ring" id="noteRing"></div>
+    <div class="note-name silent" id="noteName">—</div>
+    <div class="note-octave" id="noteOctave"></div>
+  </div>
+
+  <div class="freq-display">FREQ: <span id="freqVal">— Hz</span></div>
+
+  <div class="meter-wrap">
+    <div class="meter-labels"><span>♭ −50¢</span><span>±0</span><span>+50¢ ♯</span></div>
+    <div class="meter-bar"><div class="meter-needle" id="needle"></div></div>
+    <div class="cents-value" id="centsVal">±0.0</div>
+    <div class="cents-unit">CENTS</div>
+    <div class="status-text" id="statusText">· · ·</div>
+  </div>
+
+  <div class="vol-wrap">
+    VOL
+    <div class="vol-bar"><div class="vol-fill" id="volFill"></div></div>
+    MIC
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="ref-row">
+    LA REF
+    <input type="range" id="refSlider" min="430" max="450" value="440" step="0.5">
+    <span class="ref-val" id="refVal">440.0 Hz</span>
+  </div>
+
+  <button class="btn" id="mainBtn" onclick="toggleTuner()">▶ INICIAR AFINADOR</button>
+</div>
+
+<script>
+// ─── CONFIG ───────────────────────────────────────────────
+const NOTES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const SHARPS = {'C#':'C♯','D#':'D♯','F#':'F♯','G#':'G♯','A#':'A♯'};
+
+let A4 = 440.0;
+let audioCtx = null;
+let analyser = null;
+let stream = null;
+let running = false;
+let rafId = null;
+let buf32 = null;
+let buf8 = null;
+
+// ─── REFERENCE SLIDER ─────────────────────────────────────
+const refSlider = document.getElementById('refSlider');
+const refVal    = document.getElementById('refVal');
+refSlider.addEventListener('input', () => {
+  A4 = parseFloat(refSlider.value);
+  refVal.textContent = A4.toFixed(1) + ' Hz';
+});
+
+// ─── TOGGLE ───────────────────────────────────────────────
+async function toggleTuner() {
+  if (!running) await startTuner();
+  else          stopTuner();
+}
+
+async function startTuner() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      video: false
+    });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 8192;          // large for precision
+    analyser.smoothingTimeConstant = 0.6;
+    src.connect(analyser);
+
+    buf32 = new Float32Array(analyser.fftSize);
+    buf8  = new Uint8Array(analyser.fftSize);
+
+    running = true;
+    document.getElementById('mainBtn').textContent = '■ DETENER';
+    document.getElementById('mainBtn').classList.add('stop');
+    loop();
+  } catch(e) {
+    alert('No se pudo acceder al micrófono:\n' + e.message);
+  }
+}
+
+function stopTuner() {
+  running = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (audioCtx) audioCtx.close();
+  resetUI();
+  document.getElementById('mainBtn').textContent = '▶ INICIAR AFINADOR';
+  document.getElementById('mainBtn').classList.remove('stop');
+}
+
+// ─── MAIN LOOP ────────────────────────────────────────────
+function loop() {
+  if (!running) return;
+  rafId = requestAnimationFrame(loop);
+  process();
+}
+
+function process() {
+  analyser.getByteTimeDomainData(buf8);
+
+  // Volume (RMS)
+  let sumSq = 0;
+  for (let i = 0; i < buf8.length; i++) { const v = (buf8[i] - 128) / 128; sumSq += v*v; }
+  const rms = Math.sqrt(sumSq / buf8.length);
+  document.getElementById('volFill').style.width = Math.min(rms * 400, 100) + '%';
+
+  if (rms < 0.008) { resetUI(true); return; } // silence threshold
+
+  analyser.getFloatTimeDomainData(buf32);
+  const freq = autoCorrelate(buf32, audioCtx.sampleRate);
+
+  if (freq < 20 || freq > 5000) { resetUI(true); return; }
+
+  const { note, octave, cents } = freqToNote(freq);
+  updateUI(note, octave, cents, freq);
+}
+
+// ─── YIN-INSPIRED AUTOCORRELATION (high precision) ────────
+function autoCorrelate(buf, sr) {
+  const N = buf.length;
+  const minPeriod = Math.floor(sr / 5000);
+  const maxPeriod = Math.floor(sr / 20);
+
+  // Compute difference function
+  const diff = new Float32Array(maxPeriod + 1);
+  for (let tau = minPeriod; tau <= maxPeriod; tau++) {
+    let s = 0;
+    for (let i = 0; i < maxPeriod; i++) {
+      const d = buf[i] - buf[i + tau];
+      s += d * d;
+    }
+    diff[tau] = s;
+  }
+
+  // Cumulative mean normalized difference
+  const cmnd = new Float32Array(maxPeriod + 1);
+  cmnd[0] = 1;
+  let runSum = 0;
+  for (let tau = minPeriod; tau <= maxPeriod; tau++) {
+    runSum += diff[tau];
+    cmnd[tau] = runSum === 0 ? 0 : diff[tau] * tau / runSum;
+  }
+
+  // Find first dip below threshold
+  const THRESH = 0.10;
+  let tau = minPeriod;
+  while (tau <= maxPeriod - 1) {
+    if (cmnd[tau] < THRESH) break;
+    tau++;
+  }
+  if (tau === maxPeriod) return -1;
+
+  // Local minimum
+  while (tau + 1 <= maxPeriod && cmnd[tau + 1] < cmnd[tau]) tau++;
+
+  // Parabolic interpolation for sub-sample precision
+  if (tau > minPeriod && tau < maxPeriod) {
+    const s0 = cmnd[tau - 1], s1 = cmnd[tau], s2 = cmnd[tau + 1];
+    const denom = s0 - 2*s1 + s2;
+    if (denom !== 0) {
+      const offset = (s0 - s2) / (2 * denom);
+      tau = tau + offset;
+    }
+  }
+
+  return sr / tau;
+}
+
+// ─── FREQUENCY → NOTE+OCTAVE+CENTS ────────────────────────
+function freqToNote(freq) {
+  // Semitones from A4
+  const semi = 12 * Math.log2(freq / A4);
+  const semiRound = Math.round(semi);
+  const cents = (semi - semiRound) * 100;
+
+  // A4 = MIDI 69
+  const midi = 69 + semiRound;
+  const noteIdx = ((midi % 12) + 12) % 12;
+  const octave  = Math.floor(midi / 12) - 1;
+
+  return { note: NOTES[noteIdx], octave, cents };
+}
+
+// ─── UI UPDATE ────────────────────────────────────────────
+function updateUI(note, octave, cents, freq) {
+  const display = SHARPS[note] || note;
+  const clamped = Math.max(-50, Math.min(50, cents));
+  const pct     = (clamped + 50) / 100; // 0..1
+  const needleL = 4 + pct * 92;         // % inside bar
+
+  const IN_TUNE = Math.abs(cents) <= 2.0;
+  const SHARP   = cents > 2.0;
+  const state   = IN_TUNE ? 'in-tune' : SHARP ? 'sharp' : 'flat';
+
+  const nn = document.getElementById('noteName');
+  const nr = document.getElementById('noteRing');
+  const nd = document.getElementById('needle');
+  const cv = document.getElementById('centsVal');
+  const st = document.getElementById('statusText');
+
+  nn.textContent = display;
+  nn.className   = 'note-name ' + state;
+  document.getElementById('noteOctave').textContent = octave;
+  nr.className   = 'note-ring ' + state;
+  nd.style.left  = needleL + '%';
+  nd.className   = 'meter-needle ' + state;
+
+  const sign = cents >= 0 ? '+' : '';
+  cv.textContent = sign + cents.toFixed(1);
+  cv.className   = 'cents-value ' + state;
+
+  document.getElementById('freqVal').textContent = freq.toFixed(2) + ' Hz';
+
+  st.className   = 'status-text ' + state;
+  st.textContent = IN_TUNE ? '◆ AFINADO ◆' : SHARP ? '▲ SUBE' : '▼ BAJA';
+}
+
+function resetUI(silent) {
+  document.getElementById('noteName').textContent  = '—';
+  document.getElementById('noteName').className    = 'note-name silent';
+  document.getElementById('noteOctave').textContent = '';
+  document.getElementById('noteRing').className    = 'note-ring';
+  document.getElementById('needle').style.left     = '50%';
+  document.getElementById('needle').className      = 'meter-needle';
+  document.getElementById('centsVal').textContent  = '±0.0';
+  document.getElementById('centsVal').className    = 'cents-value';
+  document.getElementById('statusText').textContent = silent ? '· · ·' : '· · ·';
+  document.getElementById('statusText').className  = 'status-text';
+  if (!silent) document.getElementById('freqVal').textContent = '— Hz';
+}
+
+// ─── PWA MANIFEST INLINE ──────────────────────────────────
+const manifest = {
+  name: 'Afinador Cromático',
+  short_name: 'Afinador',
+  start_url: '.',
+  display: 'standalone',
+  background_color: '#0a0a0f',
+  theme_color: '#0a0a0f',
+  icons: [{
+    src: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' fill='%230a0a0f'/><text x='256' y='340' text-anchor='middle' font-size='300' fill='%2300ffe1'>♩</text></svg>",
+    sizes: '512x512',
+    type: 'image/svg+xml'
+  }]
+};
+const blob = new Blob([JSON.stringify(manifest)], {type:'application/json'});
+const murl = URL.createObjectURL(blob);
+const link = document.createElement('link');
+link.rel = 'manifest'; link.href = murl;
+document.head.appendChild(link);
+</script>
+</body>
+</html>
